@@ -8,7 +8,7 @@ import com.bholdr.transfer.repository.SagaInstanceRepository;
 import com.bholdr.wallet.service.WalletService;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+import lombok.extern.log4j2.Slf4j;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.retry.annotation.Backoff;
 import org.springframework.retry.annotation.Retryable;
@@ -34,7 +34,7 @@ public class TransferService {
 
         Optional<Transfer> existing = transferRepository.findByIdempotencyKey(idempotencyKey);
         if (existing.isPresent()) {
-            log.info("Duplicate transfer request, returning original transfer ID: {}", existing.get().getId());
+            log.info("Duplicate transfer request, returning original transfer ID");
             return existing.get().getId().toString();
         }
 
@@ -62,8 +62,6 @@ public class TransferService {
         saga.setDeadlineAt(Instant.now().plus(Duration.ofHours(24)));
         sagaInstanceRepository.save(saga);
 
-        log.info("Transfer saga started: transferId={}, from={}, to={}, amountMinor={}", transferId, fromWalletId, toWalletId, amount);
-
         sendRiskCheck(transferId, fromWalletId, toWalletId, amount, command.getCurrency(), idempotencyKey);
 
         return transferId.toString();
@@ -76,13 +74,13 @@ public class TransferService {
         UUID transferId = UUID.fromString(transferIdStr);
 
         Transfer transfer = transferRepository.findById(transferId)
-                .orElseThrow(() -> new IllegalArgumentException("Transfer not found: " + transferId));
+                .orElseThrow(() -> new IllegalArgumentException("Transfer not found"));
 
         SagaInstance saga = sagaInstanceRepository.findByTransferId(transferId)
-                .orElseThrow(() -> new IllegalArgumentException("Saga instance not found: " + transferId));
+                .orElseThrow(() -> new IllegalArgumentException("Saga instance not found"));
 
         if (saga.getCurrentStep() != null && saga.getCurrentStep().equals("RISK_APPROVED")) {
-            log.info("Risk already approved for transfer {}, skipping", transferId);
+            log.info("Risk already approved, skipping");
             return;
         }
 
@@ -117,10 +115,10 @@ public class TransferService {
         UUID transferId = UUID.fromString(transferIdStr);
 
         Transfer transfer = transferRepository.findById(transferId)
-                .orElseThrow(() -> new IllegalArgumentException("Transfer not found: " + transferId));
+                .orElseThrow(() -> new IllegalArgumentException("Transfer not found"));
 
         SagaInstance saga = sagaInstanceRepository.findByTransferId(transferId)
-                .orElseThrow(() -> new IllegalArgumentException("Saga instance not found: " + transferId));
+                .orElseThrow(() -> new IllegalArgumentException("Saga instance not found"));
 
         if (reply.isSuccess()) {
             log.info("Hold placed for transfer {}", transferId);
@@ -153,10 +151,10 @@ public class TransferService {
         UUID transferId = UUID.fromString(transferIdStr);
 
         Transfer transfer = transferRepository.findById(transferId)
-                .orElseThrow(() -> new IllegalArgumentException("Transfer not found: " + transferId));
+                .orElseThrow(() -> new IllegalArgumentException("Transfer not found"));
 
         SagaInstance saga = sagaInstanceRepository.findByTransferId(transferId)
-                .orElseThrow(() -> new IllegalArgumentException("Saga instance not found: " + transferId));
+                .orElseThrow(() -> new IllegalArgumentException("Saga instance not found"));
 
         if (reply.isSuccess()) {
             log.info("Credit completed for transfer {}", transferId);
@@ -217,14 +215,6 @@ public class TransferService {
                     saga.setStatus(SagaInstance.Status.COMPLETED);
                     sagaInstanceRepository.save(saga);
                 });
-
-        OutboxEvent event = new OutboxEvent();
-        event.setId(UUID.randomUUID());
-        event.setAggregateId(transferId);
-        event.setType("TransferCompleted");
-        event.setPayload("{\"transferId\":\"" + transferId + "\", \"status\":\"COMPLETED\"}");
-        transfer.getOutboxEvents().add(event);
-        // Note: in real implementation, would use entity manager to persist
 
         log.info("Transfer completed: {}", transferId);
     }
