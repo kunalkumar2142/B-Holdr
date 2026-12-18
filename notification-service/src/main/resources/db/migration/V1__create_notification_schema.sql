@@ -3,7 +3,7 @@ CREATE TABLE notification (
     event_type VARCHAR(100) NOT NULL,
     transfer_id UUID,
     status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
-    payload JSONB,
+    payload TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     processed_at TIMESTAMPTZ
 );

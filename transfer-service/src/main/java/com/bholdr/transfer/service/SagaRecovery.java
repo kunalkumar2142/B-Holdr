@@ -1,15 +1,18 @@
 package com.bholdr.transfer.service;
 
 import com.bholdr.transfer.entity.SagaInstance;
+import com.bholdr.transfer.entity.Transfer;
 import com.bholdr.transfer.repository.SagaInstanceRepository;
+import com.bholdr.transfer.repository.TransferRepository;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.log4j2.Slf4j;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -17,6 +20,7 @@ import java.util.List;
 public class SagaRecovery {
 
     private final SagaInstanceRepository sagaInstanceRepository;
+    private final TransferRepository transferRepository;
     private final TransferService transferService;
 
     @Scheduled(fixedDelayString = "${saga.recovery-interval-ms:30000}")
@@ -29,8 +33,13 @@ public class SagaRecovery {
             UUID transferId = saga.getTransferId();
             log.info("Resuming expired saga: transferId={}, currentStep={}", transferId, saga.getCurrentStep());
 
-            Transfer transfer = transferService.transferRepository.findById(transferId)
-                    .orElseThrow();
+            Transfer transfer = transferRepository.findById(transferId).orElse(null);
+            if (transfer == null) {
+                log.error("Saga has no transfer, marking STUCK: transferId={}", transferId);
+                saga.setStatus(SagaInstance.Status.STUCK);
+                sagaInstanceRepository.save(saga);
+                continue;
+            }
 
             switch (saga.getCurrentStep()) {
                 case "PENDING":
@@ -44,6 +53,9 @@ public class SagaRecovery {
                 case "FUNDS_HELD":
                     transferService.riskApprove(transferId);
                     break;
+                case "CREDITED":
+                    transferService.compensateFail(transferId);
+                    break;
                 default:
                     log.warn("No resume handler for step: {}", saga.getCurrentStep());
             }
@@ -54,12 +66,11 @@ public class SagaRecovery {
     @Transactional
     public void checkStuckSagas() {
         Instant now = Instant.now();
-        List<SagaInstance> stuck = sagaInstanceRepository.findByStatus(SagaInstance.Status.RUNNING);
+        List<SagaInstance> running = sagaInstanceRepository.findByStatus(SagaInstance.Status.RUNNING);
 
-        for (SagaInstance saga : stuck) {
+        for (SagaInstance saga : running) {
             if (saga.getDeadlineAt().isBefore(now)) {
                 log.error("Saga STUCK: transferId={} exceeded deadline", saga.getTransferId());
-                // Mark as stuck and alert for manual review
                 saga.setStatus(SagaInstance.Status.STUCK);
                 sagaInstanceRepository.save(saga);
             }

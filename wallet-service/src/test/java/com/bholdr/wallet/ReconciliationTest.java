@@ -4,6 +4,7 @@ import com.bholdr.wallet.entity.LedgerEntry;
 import com.bholdr.wallet.entity.Wallet;
 import com.bholdr.wallet.repository.LedgerEntryRepository;
 import com.bholdr.wallet.repository.WalletRepository;
+import com.bholdr.wallet.service.WalletService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;

@@ -4,11 +4,13 @@ import com.bholdr.bank.entity.BankGatewayCallback;
 import com.bholdr.bank.repository.BankGatewayCallbackRepository;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.UUID;
 
+@Slf4j
 @RestController
 @RequestMapping("/mock/bank")
 @RequiredArgsConstructor
@@ -21,13 +23,13 @@ public class BankGatewayMockController {
         BankGatewayCallback callback = new BankGatewayCallback();
         callback.setId(UUID.randomUUID());
         callback.setCallbackType("TOPUP_WITHDRAWAL");
-        callback.setStatus(request.getStatus());
-        callback.setTransactionId(request.getTransactionId());
-        callback.setBankReference(request.getBankReference());
+        callback.setStatus(request.status());
+        callback.setTransactionId(request.transactionId());
+        callback.setBankReference(request.bankReference());
         callback.setProcessed(false);
         callbackRepository.save(callback);
 
-        log.info("Top-up callback received: status={}, txn={}", request.getStatus(), request.getTransactionId());
+        log.info("Top-up callback received: status={}, txn={}", request.status(), request.transactionId());
         return ResponseEntity.ok("Callback received");
     }
 
@@ -36,19 +38,18 @@ public class BankGatewayMockController {
         BankGatewayCallback callback = new BankGatewayCallback();
         callback.setId(UUID.randomUUID());
         callback.setCallbackType("TOPUP_WITHDRAWAL");
-        callback.setStatus(request.getStatus());
-        callback.setTransactionId(request.getTransactionId());
-        callback.setBankReference(request.getBankReference());
+        callback.setStatus(request.status());
+        callback.setTransactionId(request.transactionId());
+        callback.setBankReference(request.bankReference());
         callback.setProcessed(false);
         callbackRepository.save(callback);
 
-        log.info("Withdrawal callback received: status={}, txn={}", request.getStatus(), request.getTransactionId());
+        log.info("Withdrawal callback received: status={}, txn={}", request.status(), request.transactionId());
         return ResponseEntity.ok("Callback received");
     }
 
     @GetMapping("/test/status/{status}")
     public ResponseEntity<String> testCallbackStatus(@PathVariable String status) {
-        // Return a test callback for a specific status
         BankGatewayCallback callback = new BankGatewayCallback();
         callback.setId(UUID.randomUUID());
         callback.setCallbackType("TOPUP_WITHDRAWAL");

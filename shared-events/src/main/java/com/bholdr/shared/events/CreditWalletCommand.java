@@ -27,6 +27,10 @@ public class CreditWalletCommand implements Serializable {
     private Long amountMinor;
 
     @NotNull
+    @JsonProperty("currency")
+    private String currency;
+
+    @NotNull
     @JsonProperty("idempotency_key")
     private String idempotencyKey;
 

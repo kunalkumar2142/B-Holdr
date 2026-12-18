@@ -1,17 +1,24 @@
 package com.bholdr.transfer;
 
+import com.bholdr.shared.events.StartTransferCommand;
 import com.bholdr.transfer.entity.SagaInstance;
-import com.bholdr.transfer.repository.TransferRepository;
 import com.bholdr.transfer.repository.SagaInstanceRepository;
+import com.bholdr.transfer.repository.TransferRepository;
+import com.bholdr.transfer.service.SagaRecovery;
+import com.bholdr.transfer.service.TransferService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.KafkaContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.utility.DockerImageName;
 
-import java.util.List;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -27,10 +34,21 @@ class SagaRecoveryIntegrationTest {
             .withPassword("postgres");
 
     @Container
-    static KafkaContainer kafka = new KafkaContainer("confluentinc/cp-kafka:7.5.0");
+    static KafkaContainer kafka = new KafkaContainer(DockerImageName.parse("confluentinc/cp-kafka:7.5.0"));
+
+    @DynamicPropertySource
+    static void configureProperties(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", postgres::getJdbcUrl);
+        registry.add("spring.datasource.username", postgres::getUsername);
+        registry.add("spring.datasource.password", postgres::getPassword);
+        registry.add("spring.kafka.bootstrap-servers", kafka::getBootstrapServers);
+    }
 
     @Autowired
     SagaRecovery sagaRecovery;
+
+    @Autowired
+    TransferService transferService;
 
     @Autowired
     SagaInstanceRepository sagaInstanceRepository;
@@ -39,27 +57,21 @@ class SagaRecoveryIntegrationTest {
     TransferRepository transferRepository;
 
     @Test
-    void testRecovery_resumesPendingSaga() {
-        UUID transferId = UUID.randomUUID();
+    void testRecovery_resumesExpiredSaga() {
         UUID fromWallet = UUID.randomUUID();
         UUID toWallet = UUID.randomUUID();
 
-        String idempotencyKey = "test-recovery-1";
-        transferRepository.save(new com.bholdr.transfer.entity.Transfer());
-        // In a real test, we'd properly start the saga, but this tests the recovery logic
+        String transferId = transferService.startSaga(
+                new StartTransferCommand(fromWallet, toWallet, 100L, "INR", "test-recovery-1"));
 
-        SagaInstance saga = sagaInstanceRepository.findByTransferId(transferId).orElseThrow();
-        assertNotNull(saga);
-
-        // Simulate expired saga by setting deadline in the past
-        saga.setDeadlineAt(java.time.Instant.now().minus(java.time.Duration.ofMinutes(1)));
+        SagaInstance saga = sagaInstanceRepository.findByTransferId(UUID.fromString(transferId)).orElseThrow();
+        saga.setCurrentStep("FUNDS_HELD");
+        saga.setDeadlineAt(Instant.now().minus(Duration.ofMinutes(1)));
         sagaInstanceRepository.save(saga);
 
-        // Run recovery
         sagaRecovery.resumeExpiredSagas();
 
-        // Check that saga was resumed
-        SagaInstance resumed = sagaInstanceRepository.findByTransferId(transferId).orElseThrow();
+        SagaInstance resumed = sagaInstanceRepository.findByTransferId(UUID.fromString(transferId)).orElseThrow();
         assertNotNull(resumed.getCurrentStep());
     }
 }

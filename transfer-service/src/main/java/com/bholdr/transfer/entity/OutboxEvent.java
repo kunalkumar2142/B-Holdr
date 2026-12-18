@@ -24,7 +24,7 @@ public class OutboxEvent {
     @Column(name = "type", length = 100, nullable = false)
     private String type;
 
-    @Column(name = "payload", columnDefinition = "jsonb", nullable = false)
+    @Column(name = "payload", nullable = false, columnDefinition = "text")
     private String payload;
 
     @CreationTimestamp

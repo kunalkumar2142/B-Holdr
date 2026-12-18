@@ -2,14 +2,16 @@ package com.bholdr.notification.controller;
 
 import com.bholdr.notification.entity.Notification;
 import com.bholdr.notification.repository.NotificationRepository;
-import com.bholdr.shared.events.*;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.kafka.annotation.KafkaListener;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
+import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.UUID;
 
+@Slf4j
 @RestController
 @RequestMapping("/api/notifications")
 @RequiredArgsConstructor
@@ -21,13 +23,13 @@ public class NotificationController {
     public ResponseEntity<String> sendNotification(@Valid @RequestBody NotificationRequest request) {
         Notification notification = new Notification();
         notification.setId(UUID.randomUUID());
-        notification.setEventType(request.getEventType());
-        notification.setTransferId(request.getTransferId());
+        notification.setEventType(request.eventType());
+        notification.setTransferId(request.transferId());
         notification.setStatus("SENT");
-        notification.setPayload(request.getPayload());
+        notification.setPayload(request.payload());
         notificationRepository.save(notification);
 
-        log.info("Notification sent: type={}, transferId={}", request.getEventType(), request.getTransferId());
+        log.info("Notification sent: type={}, transferId={}", request.eventType(), request.transferId());
         return ResponseEntity.ok("Notification sent");
     }
 
@@ -41,7 +43,6 @@ public class NotificationController {
     @KafkaListener(topics = "transfer-completed-topic, transfer-failed-topic")
     public void handleSagaEvents(String payload) {
         log.info("Received saga event: {}", payload);
-        // Process the event - log or send notification
         Notification notification = new Notification();
         notification.setId(UUID.randomUUID());
         notification.setEventType("saga_event");

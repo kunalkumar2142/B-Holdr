@@ -5,10 +5,9 @@ import com.bholdr.transfer.entity.Transfer;
 import com.bholdr.transfer.entity.SagaInstance;
 import com.bholdr.transfer.repository.TransferRepository;
 import com.bholdr.transfer.repository.SagaInstanceRepository;
-import com.bholdr.wallet.service.WalletService;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.log4j2.Slf4j;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.retry.annotation.Backoff;
 import org.springframework.retry.annotation.Retryable;
@@ -26,7 +25,6 @@ public class TransferService {
 
     private final TransferRepository transferRepository;
     private final SagaInstanceRepository sagaInstanceRepository;
-    private final WalletService walletService;
     private final KafkaTemplate<String, Object> kafkaTemplate;
 
     public String startSaga(StartTransferCommand command) {
@@ -180,7 +178,7 @@ public class TransferService {
         }
     }
 
-    private void placeHold(UUID transferId) {
+    public void placeHold(UUID transferId) {
         Transfer transfer = transferRepository.findById(transferId)
                 .orElseThrow();
 
@@ -191,7 +189,7 @@ public class TransferService {
         kafkaTemplate.send("place-hold-topic", idempotencyKey -> idempotencyKey, command);
     }
 
-    private void riskApprove(UUID transferId) {
+    public void riskApprove(UUID transferId) {
         Transfer transfer = transferRepository.findById(transferId)
                 .orElseThrow();
 
@@ -219,7 +217,7 @@ public class TransferService {
         log.info("Transfer completed: {}", transferId);
     }
 
-    private void compensateFail(UUID transferId) {
+    public void compensateFail(UUID transferId) {
         Transfer transfer = transferRepository.findById(transferId)
                 .orElseThrow();
 

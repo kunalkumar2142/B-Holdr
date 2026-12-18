@@ -1,0 +1,5 @@
+CREATE DATABASE wallet_db;
+CREATE DATABASE transfer_db;
+CREATE DATABASE notification_db;
+CREATE DATABASE bank_db;
+CREATE DATABASE risk_db;
