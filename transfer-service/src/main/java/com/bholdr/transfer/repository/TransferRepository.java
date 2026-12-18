@@ -15,5 +15,5 @@ public interface TransferRepository extends JpaRepository<Transfer, UUID> {
     Optional<Transfer> findByWallets(@Param("from") UUID from, @Param("to") UUID to);
 
     @Query("SELECT t FROM Transfer t WHERE t.status IN :statuses")
-    java.util.List<Transfer> findByStatusIn(@Param("statuses") java.util.List<Status> statuses);
+    java.util.List<Transfer> findByStatusIn(@Param("statuses") java.util.List<Transfer.Status> statuses);
 }

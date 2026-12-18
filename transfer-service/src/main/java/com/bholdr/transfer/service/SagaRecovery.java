@@ -43,18 +43,16 @@ public class SagaRecovery {
 
             switch (saga.getCurrentStep()) {
                 case "PENDING":
-                    transferService.startSaga(new com.bholdr.shared.events.StartTransferCommand(
-                            transfer.getFromWallet(), transfer.getToWallet(), transfer.getAmountMinor(),
-                            transfer.getCurrency(), "recovery-" + transferId));
+                    transferService.sendRiskCheck(transferId);
                     break;
                 case "RISK_APPROVED":
                     transferService.placeHold(transferId);
                     break;
                 case "FUNDS_HELD":
-                    transferService.riskApprove(transferId);
+                    transferService.creditWallet(transferId);
                     break;
                 case "CREDITED":
-                    transferService.compensateFail(transferId);
+                    transferService.completeTransfer(transferId);
                     break;
                 default:
                     log.warn("No resume handler for step: {}", saga.getCurrentStep());

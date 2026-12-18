@@ -43,7 +43,7 @@ class ConcurrencyTest {
         walletService.postDebitEntry(walletId, UUID.randomUUID(), 100000L, "INR");
 
         int concurrentTransfers = 10;
-        int amountPerTransfer = 1000;
+        long amountPerTransfer = 1000L;
         ExecutorService executor = java.util.concurrent.Executors.newFixedThreadPool(10);
         CountDownLatch latch = new CountDownLatch(concurrentTransfers);
         AtomicLong successfulTransfers = new AtomicLong(0);

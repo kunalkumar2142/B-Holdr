@@ -60,16 +60,15 @@ public class TransferService {
         saga.setDeadlineAt(Instant.now().plus(Duration.ofHours(24)));
         sagaInstanceRepository.save(saga);
 
-        sendRiskCheck(transferId, fromWalletId, toWalletId, amount, command.getCurrency(), idempotencyKey);
+        sendRiskCheck(transferId);
 
         return transferId.toString();
     }
 
-    @Retryable(retryFor = Exception.class, maxAttempts = 3, backoff = @Backoff(millis = 100))
+    @Retryable(retryFor = Exception.class, maxAttempts = 3, backoff = @Backoff(delay = 100))
     @Transactional
     public void handleRiskReply(RiskCheckReply reply) {
-        String transferIdStr = reply.getTransferId();
-        UUID transferId = UUID.fromString(transferIdStr);
+        UUID transferId = reply.getTransferId();
 
         Transfer transfer = transferRepository.findById(transferId)
                 .orElseThrow(() -> new IllegalArgumentException("Transfer not found"));
@@ -106,11 +105,10 @@ public class TransferService {
         }
     }
 
-    @Retryable(retryFor = Exception.class, maxAttempts = 3, backoff = @Backoff(millis = 100))
+    @Retryable(retryFor = Exception.class, maxAttempts = 3, backoff = @Backoff(delay = 100))
     @Transactional
     public void handleHoldReply(PlaceHoldReply reply) {
-        String transferIdStr = reply.getTransferId();
-        UUID transferId = UUID.fromString(transferIdStr);
+        UUID transferId = reply.getTransferId();
 
         Transfer transfer = transferRepository.findById(transferId)
                 .orElseThrow(() -> new IllegalArgumentException("Transfer not found"));
@@ -127,7 +125,7 @@ public class TransferService {
             saga.setStatus(SagaInstance.Status.RUNNING);
             sagaInstanceRepository.save(saga);
 
-            riskApprove(transferId);
+            creditWallet(transferId);
         } else {
             log.info("Hold failed for transfer {}, starting compensation", transferId);
             transfer.setStatus(Transfer.Status.FAILED);
@@ -142,11 +140,10 @@ public class TransferService {
         }
     }
 
-    @Retryable(retryFor = Exception.class, maxAttempts = 3, backoff = @Backoff(millis = 100))
+    @Retryable(retryFor = Exception.class, maxAttempts = 3, backoff = @Backoff(delay = 100))
     @Transactional
     public void handleCreditReply(CreditWalletReply reply) {
-        String transferIdStr = reply.getTransferId();
-        UUID transferId = UUID.fromString(transferIdStr);
+        UUID transferId = reply.getTransferId();
 
         Transfer transfer = transferRepository.findById(transferId)
                 .orElseThrow(() -> new IllegalArgumentException("Transfer not found"));
@@ -186,10 +183,10 @@ public class TransferService {
         Long amount = transfer.getAmountMinor();
 
         PlaceHoldCommand command = new PlaceHoldCommand(transferId, fromWalletId, amount, "hold-" + transferId);
-        kafkaTemplate.send("place-hold-topic", idempotencyKey -> idempotencyKey, command);
+        kafkaTemplate.send("place-hold-topic", transferId.toString(), command);
     }
 
-    public void riskApprove(UUID transferId) {
+    public void sendRiskCheck(UUID transferId) {
         Transfer transfer = transferRepository.findById(transferId)
                 .orElseThrow();
 
@@ -197,10 +194,20 @@ public class TransferService {
         UUID toWalletId = transfer.getToWallet();
 
         RiskCheckCommand command = new RiskCheckCommand(transferId, fromWalletId, toWalletId, transfer.getAmountMinor(), transfer.getCurrency(), "risk-" + transferId);
-        kafkaTemplate.send("risk-check-topic", idempotencyKey -> idempotencyKey, command);
+        kafkaTemplate.send("risk-check-topic", transferId.toString(), command);
     }
 
-    private void completeTransfer(UUID transferId) {
+    public void creditWallet(UUID transferId) {
+        Transfer transfer = transferRepository.findById(transferId)
+                .orElseThrow();
+
+        CreditWalletCommand command = new CreditWalletCommand(
+                transferId, transfer.getToWallet(), transfer.getAmountMinor(), transfer.getCurrency(),
+                "credit-" + transferId, null);
+        kafkaTemplate.send("credit-wallet-topic", transferId.toString(), command);
+    }
+
+    public void completeTransfer(UUID transferId) {
         Transfer transfer = transferRepository.findById(transferId)
                 .orElseThrow();
 
@@ -222,7 +229,7 @@ public class TransferService {
                 .orElseThrow();
 
         ReleaseHoldCommand releaseCmd = new ReleaseHoldCommand(transferId, transfer.getFromWallet(), null, "comp-" + transferId);
-        kafkaTemplate.send("release-hold-topic", idempotencyKey -> idempotencyKey, releaseCmd);
+        kafkaTemplate.send("release-hold-topic", transferId.toString(), releaseCmd);
 
         log.info("Compensation initiated for transfer {}", transferId);
     }

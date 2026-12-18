@@ -23,7 +23,6 @@ public class SagaInstance {
     @Column(name = "transfer_id", nullable = false, unique = true)
     private UUID transferId;
 
-    @Enumerated(EnumType.STRING)
     @Column(name = "current_step", length = 30, nullable = false)
     private String currentStep;
 
